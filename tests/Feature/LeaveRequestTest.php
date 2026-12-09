@@ -718,8 +718,9 @@ class LeaveRequestTest extends TestCase
     // -------------------------------------------------------------------------
 
     /**
-     * Guru mencoba POST ke admin approve → AdminMiddleware mengembalikan
-     * redirect ke login (bukan 403) karena hasRole('admin') false.
+     * Guru mencoba POST ke admin approve → AdminMiddleware mengalihkan ke pemilah
+     * dashboard (bukan 403 dan bukan login, agar tidak terjadi loop redirect)
+     * karena hasRole('admin') false.
      */
     public function test_guru_tidak_bisa_akses_admin_approve(): void
     {
@@ -728,7 +729,7 @@ class LeaveRequestTest extends TestCase
 
         $this->actingAs($guru)
             ->post(route('admin.leave-request.approve', $leave))
-            ->assertRedirect(route('login'));
+            ->assertRedirect(route('dashboard.redirect'));
     }
 
     public function test_guru_tidak_bisa_akses_admin_reject(): void
@@ -740,12 +741,12 @@ class LeaveRequestTest extends TestCase
             ->post(route('admin.leave-request.reject', $leave), [
                 'rejection_reason' => 'test',
             ])
-            ->assertRedirect(route('login'));
+            ->assertRedirect(route('dashboard.redirect'));
     }
 
     /**
-     * Guru mencoba POST ke principal approve → PrincipalMiddleware mengembalikan
-     * redirect ke login karena hasRole('principal') false.
+     * Guru mencoba POST ke principal approve → PrincipalMiddleware mengalihkan ke
+     * pemilah dashboard karena hasRole('principal') false.
      */
     public function test_guru_tidak_bisa_akses_principal_approve(): void
     {
@@ -754,7 +755,7 @@ class LeaveRequestTest extends TestCase
 
         $this->actingAs($guru)
             ->post(route('principal.leave-request.approve', $leave))
-            ->assertRedirect(route('login'));
+            ->assertRedirect(route('dashboard.redirect'));
     }
 
     public function test_guru_tidak_bisa_akses_principal_reject(): void
@@ -766,6 +767,6 @@ class LeaveRequestTest extends TestCase
             ->post(route('principal.leave-request.reject', $leave), [
                 'rejection_reason' => 'test',
             ])
-            ->assertRedirect(route('login'));
+            ->assertRedirect(route('dashboard.redirect'));
     }
 }

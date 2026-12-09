@@ -21,6 +21,9 @@ class AdminMiddleware
             return $next($request);
         }
 
-        return redirect()->route('login');
+        // Arahkan ke pemilah dashboard per peran, bukan ke login: login memakai
+        // middleware guest yang mengembalikan pengguna yang sudah login ke
+        // /dashboard, sehingga admin bisa terjebak loop redirect.
+        return redirect()->route('dashboard.redirect');
     }
 }

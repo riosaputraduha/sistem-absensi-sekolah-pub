@@ -32,6 +32,32 @@ class ExampleTest extends TestCase
     }
 
     /**
+     * Regresi loop redirect: admin yang membuka halaman peran lain harus
+     * dialihkan ke pemilah dashboard (/), bukan ke /login yang memantulkan
+     * pengguna yang sudah login kembali ke /dashboard.
+     */
+    public function test_admin_membuka_halaman_principal_dialihkan_ke_pemilah_dashboard(): void
+    {
+        $admin = User::where('role', 'admin')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get('/principal')
+            ->assertRedirect(route('dashboard.redirect'));
+    }
+
+    /**
+     * Regresi loop redirect dari sisi kepala sekolah.
+     */
+    public function test_principal_membuka_halaman_admin_dialihkan_ke_pemilah_dashboard(): void
+    {
+        $principal = User::where('role', 'principal')->firstOrFail();
+
+        $this->actingAs($principal)
+            ->get('/admin')
+            ->assertRedirect(route('dashboard.redirect'));
+    }
+
+    /**
      * Guru (role kolom 'guru') bisa membuka dashboard guru. dashboardGuru() sudah
      * menangani kasus tanpa relasi Teacher, jadi ini valid untuk user guru mana pun.
      */
