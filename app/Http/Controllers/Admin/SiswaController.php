@@ -94,11 +94,13 @@ class SiswaController extends Controller
     public function qrCodedownload($id)
     {
         $siswa = Siswa::findOrFail($id);
-        $qrCodeContent = QrCode::format('png')->size(300)->generate($siswa->nis);
-        $fileName = 'qr-code-' . $siswa->nama . '-' . $siswa->nis . '.png';
+        // Format PNG pada simple-qrcode membutuhkan ekstensi imagick. Server produksi
+        // tidak memasang imagick sehingga unduhan gagal 500; SVG tidak membutuhkannya.
+        $qrCodeContent = QrCode::format('svg')->size(300)->generate($siswa->nis);
+        $fileName = 'qr-code-' . $siswa->nama . '-' . $siswa->nis . '.svg';
 
         return response($qrCodeContent)
-            ->header('Content-Type', 'image/png')
+            ->header('Content-Type', 'image/svg+xml')
             ->header('Content-Disposition', 'attachment; filename="' . $fileName . '"');
     }
 
