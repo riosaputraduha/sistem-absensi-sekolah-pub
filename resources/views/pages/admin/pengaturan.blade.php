@@ -67,6 +67,23 @@
                             </span>
                         @enderror
                     </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input type="checkbox" name="mode_demo_absensi" id="mode_demo_absensi" value="1"
+                                class="form-check-input @error('mode_demo_absensi') is-invalid @enderror"
+                                @checked(old('mode_demo_absensi', $pengaturan->mode_demo_absensi ?? false))>
+                            <label class="form-check-label" for="mode_demo_absensi">Mode Demo Absensi</label>
+                        </div>
+                        <div class="form-text">
+                            Saat aktif, guru dapat check-in dan menginput absensi siswa di luar hari/jam jadwal.
+                            Gunakan hanya untuk demo atau pameran, lalu matikan kembali.
+                        </div>
+                        @error('mode_demo_absensi')
+                            <span class="invalid-feedback d-block" role="alert">
+                                {{ $message }}
+                            </span>
+                        @enderror
+                    </div>
                 </div>
                 <button class="btn btn-primary" type="submit">Simpan Perubahan</button>
             </form>

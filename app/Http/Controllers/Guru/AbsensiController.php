@@ -66,6 +66,10 @@ class AbsensiController extends Controller
         // $isScheduleDay & $isScheduleTime tetap disediakan terpisah untuk view.
         $isScheduleActive = SchoolSchedule::isActive($jadwal, $now);
 
+        // Mode Demo Absensi (Pengaturan): buka gating jadwal untuk kebutuhan demo.
+        $modeDemo = Pengaturan::modeDemoAktif();
+        $isScheduleActive = $isScheduleActive || $modeDemo;
+
         // Tahap 1B: gating absensi siswa dialihkan ke check-in harian (teacher_id + tanggal,
         // status hadir/terlambat). Tidak lagi terikat ke jadwal_id tertentu.
         $dailyCheckIn = TeacherAttendance::where('teacher_id', $teacher->id)
@@ -73,7 +77,7 @@ class AbsensiController extends Controller
             ->whereIn('status', ['hadir', 'terlambat'])
             ->first();
 
-        $canInputStudentAttendance = $isScheduleActive && $dailyCheckIn;
+        $canInputStudentAttendance = $isScheduleActive && ($modeDemo || $dailyCheckIn);
 
         $studentAttendances = Absensi::where('kelas_id', $kelas->id)
             ->whereDate('tanggal', $tanggal)
@@ -95,7 +99,8 @@ class AbsensiController extends Controller
             'isScheduleActive',
             'dailyCheckIn',
             'canInputStudentAttendance',
-            'studentAttendances'
+            'studentAttendances',
+            'modeDemo'
         ));
     }
 
@@ -116,17 +121,20 @@ class AbsensiController extends Controller
         $now = Carbon::now('Asia/Jakarta');
         $tanggal = $now->toDateString();
 
-        // Window check-in kerja harian: 06:00–09:00. Di luar window hanya via input manual admin.
+        $modeDemo = Pengaturan::modeDemoAktif();
+
+        // Window check-in kerja harian: 06:00–09:00. Di luar window hanya via input manual admin,
+        // kecuali Mode Demo Absensi sedang aktif.
         $windowStart = Carbon::parse($tanggal . ' 06:00:00', 'Asia/Jakarta');
         $windowEnd = Carbon::parse($tanggal . ' 09:00:00', 'Asia/Jakarta');
 
-        if ($now->lt($windowStart) || $now->gt($windowEnd)) {
+        if (!$modeDemo && ($now->lt($windowStart) || $now->gt($windowEnd))) {
             return redirect()->route('guru.dashboard')
                 ->with('error', 'Check-in hanya dapat dilakukan pada pukul 06:00–09:00. Di luar jam ini silakan hubungi admin.');
         }
 
         // Gating hari aktif sekolah: tolak Minggu dan hari libur AcademicCalendar.
-        if (!SchoolCalendar::isActiveDay($now)) {
+        if (!$modeDemo && !SchoolCalendar::isActiveDay($now)) {
             return redirect()->route('guru.dashboard')
                 ->with('error', SchoolCalendar::inactiveDayMessage($now));
         }
@@ -185,8 +193,10 @@ class AbsensiController extends Controller
         $now = Carbon::now('Asia/Jakarta');
         $tanggal = $now->toDateString();
 
+        $modeDemo = Pengaturan::modeDemoAktif();
+
         // Keputusan "jadwal aktif" dipusatkan ke SchoolSchedule (Milestone 2).
-        if (!SchoolSchedule::isActive($jadwal, $now)) {
+        if (!$modeDemo && !SchoolSchedule::isActive($jadwal, $now)) {
             return redirect()
                 ->route('guru.absensi.showByJadwal', $jadwal->id)
                 ->with('error', 'Absensi siswa hanya dapat dilakukan pada hari dan jam jadwal aktif.');
@@ -199,7 +209,7 @@ class AbsensiController extends Controller
             ->whereIn('status', ['hadir', 'terlambat'])
             ->first();
 
-        if (!$dailyCheckIn) {
+        if (!$modeDemo && !$dailyCheckIn) {
             return redirect()
                 ->route('guru.absensi.showByJadwal', $jadwal->id)
                 ->with('error', 'Anda harus melakukan check-in harian dari dashboard guru terlebih dahulu.');

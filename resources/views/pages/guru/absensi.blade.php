@@ -56,7 +56,13 @@
 
             <hr>
 
-            @if (!$isScheduleDay)
+            @if ($modeDemo)
+                <div class="alert alert-warning mb-0">
+                    <strong>Mode Demo Absensi aktif.</strong>
+                    Input absensi siswa dibuka di luar hari/jam jadwal dan tanpa check-in harian.
+                    Matikan mode ini di halaman Pengaturan setelah demo.
+                </div>
+            @elseif (!$isScheduleDay)
                 <div class="alert alert-warning mb-0">
                     Jadwal ini bukan untuk hari ini. Halaman tetap dapat dibuka, tetapi absensi mengajar dan input absensi siswa belum dapat dilakukan.
                 </div>

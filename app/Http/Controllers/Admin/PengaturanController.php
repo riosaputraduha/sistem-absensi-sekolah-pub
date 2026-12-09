@@ -58,6 +58,8 @@ class PengaturanController extends Controller
             'alamat' => $validated['alamat'],
             'jam_masuk' => $validated['jam_masuk'],
             'jam_pulang' => $validated['jam_pulang'],
+            // Checkbox tidak terkirim saat tidak dicentang, jadi selalu ambil boolean.
+            'mode_demo_absensi' => $request->boolean('mode_demo_absensi'),
         ];
 
         if ($request->hasFile('logo')) {
