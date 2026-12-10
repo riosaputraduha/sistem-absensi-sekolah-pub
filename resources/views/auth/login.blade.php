@@ -46,7 +46,7 @@
             <div class="mybest-login-card">
                 <div class="mybest-card-header">
                     <img src="{{ asset('images/Logo-Sekolah.jpeg') }}" alt="Logo Sekolah" class="mybest-card-logo">
-                    <h3>Selamat Datang</h3>
+                    <h3>{{ \App\Support\Greeting::forTime() }}</h3>
                     <p>Masuk untuk mengakses Sistem Absensi Sekolah</p>
                 </div>
 

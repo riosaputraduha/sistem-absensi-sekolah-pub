@@ -11,6 +11,7 @@ use App\Models\Absensi;
 use App\Models\User;
 use App\Models\WaliKelas;
 use App\Models\Jadwal;
+use App\Support\Greeting;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -144,7 +145,7 @@ class HomeController extends Controller
 
     public function dashboardGuru()
     {
-        $title = 'Selamat Datang ' . Auth::user()->name;
+        $title = Greeting::forTime() . ' ' . Auth::user()->name;
 
         $teacher = Teacher::where('user_id', Auth::id())->first();
 
