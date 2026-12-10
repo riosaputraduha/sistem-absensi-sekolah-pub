@@ -22,28 +22,19 @@
     } elseif ($isPrincipal) {
         $dashboardRoute = route('principal.dashboard');
     }
-
-    $guruClasses = collect();
-
-    if ($isGuru) {
-        $guruClasses = \App\Models\Jadwal::with('kelas')
-            ->where('guru_id', $user->id)
-            ->get()
-            ->pluck('kelas')
-            ->filter()
-            ->unique('id')
-            ->sortBy('nama_kelas')
-            ->values();
-    }
 @endphp
 
-<aside id="sidebar" class="app-sidebar">
+<aside id="sidebar" class="app-sidebar" aria-label="Navigasi utama">
     <div class="sidebar-brand">
-        <a href="{{ $dashboardRoute }}" class="brand-link">
+        <a href="{{ $dashboardRoute }}" class="brand-link" title="SAGU - Sistem Absensi Sekolah">
             <span class="brand-icon">
-                <i class="bx bx-calendar-check"></i>
+                <img src="{{ asset('images/Logo-Sekolah.jpeg') }}" alt="Logo SAGU">
             </span>
-            <span class="brand-text">Presensi</span>
+
+            <span class="brand-meta">
+                <span class="brand-text">SAGU</span>
+                <span class="brand-subtitle">Portal Sekolah</span>
+            </span>
         </a>
 
         <button type="button" class="sidebar-close d-lg-none" id="sidebarClose" aria-label="Tutup sidebar">
@@ -161,22 +152,16 @@
                     <i class="bx bx-user"></i>
                     <span>Profil Admin</span>
                 </a>
-
-                <a href="{{ route('logout') }}" class="sidebar-btn"
-                    onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                    <i class="bx bx-log-out"></i>
-                    <span>Log Out</span>
-                </a>
             </div>
         @elseif ($isGuru)
             @php
-                $uniqueGuruClasses = collect($guruClasses ?? [])->unique('id')->values();
-
                 $guruSchedules = \App\Models\Jadwal::with('kelas')
                     ->where('guru_id', auth()->id())
                     ->orderBy('hari')
                     ->orderBy('jam_mulai')
                     ->get();
+
+                $jadwalGroupActive = request()->is('absensi/jadwal*');
             @endphp
 
             <div class="sidebar-section">
@@ -205,26 +190,37 @@
                 </a>
             </div>
 
+            {{-- Jadwal mengajar: submenu lipat seperti menu "Jadwal Kuliah" agar tidak memanjang. --}}
             <div class="sidebar-section">
-                <p class="sidebar-section-title">Kelas Diajar</p>
+                <p class="sidebar-section-title">Akademik</p>
 
-                @forelse ($guruSchedules as $jadwal)
-                    <a href="{{ route('guru.absensi.showByJadwal', $jadwal->id) }}"
-                        class="sidebar-btn {{ request()->is('absensi/jadwal/' . $jadwal->id) ? 'active' : '' }}">
-                        <i class="bx bx-book-open"></i>
+                <div class="sidebar-group {{ $jadwalGroupActive ? 'open' : '' }}">
+                    <button type="button" data-sidebar-group="jadwal"
+                        class="sidebar-btn sidebar-group-toggle {{ $jadwalGroupActive ? 'is-active' : '' }}"
+                        aria-expanded="{{ $jadwalGroupActive ? 'true' : 'false' }}" aria-controls="sidebarGroupJadwal">
+                        <i class="bx bx-calendar"></i>
+                        <span>Jadwal</span>
+                        <i class="bx bx-chevron-down sidebar-chevron" aria-hidden="true"></i>
+                    </button>
 
-                        <span>
-                            {{ $jadwal->kelas->nama_kelas ?? '-' }}
-                            -
-                            {{ $jadwal->mata_pelajaran }}
-                        </span>
-                    </a>
-                @empty
-                    <div class="sidebar-empty">
-                        <i class="bx bx-info-circle"></i>
-                        <span>Belum ada jadwal</span>
+                    <div class="sidebar-submenu" id="sidebarGroupJadwal">
+                        @forelse ($guruSchedules as $jadwal)
+                            <a href="{{ route('guru.absensi.showByJadwal', $jadwal->id) }}"
+                                class="sidebar-subitem {{ request()->is('absensi/jadwal/' . $jadwal->id) ? 'active' : '' }}">
+                                <i class="bx bx-right-arrow-alt"></i>
+                                <span
+                                    title="{{ $jadwal->kelas->nama_kelas ?? '-' }} - {{ $jadwal->mata_pelajaran }}">
+                                    {{ $jadwal->kelas->nama_kelas ?? '-' }} - {{ $jadwal->mata_pelajaran }}
+                                </span>
+                            </a>
+                        @empty
+                            <div class="sidebar-empty">
+                                <i class="bx bx-info-circle"></i>
+                                <span>Belum ada jadwal</span>
+                            </div>
+                        @endforelse
                     </div>
-                @endforelse
+                </div>
             </div>
 
             <div class="sidebar-section">
@@ -250,12 +246,6 @@
                     class="sidebar-btn {{ request()->is('profile') ? 'active' : '' }}">
                     <i class="bx bx-user"></i>
                     <span>Profil Guru</span>
-                </a>
-
-                <a href="{{ route('logout') }}" class="sidebar-btn"
-                    onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                    <i class="bx bx-log-out"></i>
-                    <span>Log Out</span>
                 </a>
             </div>
         @elseif ($isPrincipal)
@@ -299,15 +289,17 @@
                     <i class="bx bx-user"></i>
                     <span>Profil Kepala Sekolah</span>
                 </a>
-
-                <a href="{{ route('logout') }}" class="sidebar-btn"
-                    onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                    <i class="bx bx-log-out"></i>
-                    <span>Log Out</span>
-                </a>
             </div>
         @endif
     </nav>
+
+    <div class="sidebar-footer">
+        <a href="{{ route('logout') }}" class="sidebar-btn sidebar-logout"
+            onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
+            <i class="bx bx-log-out"></i>
+            <span>Keluar</span>
+        </a>
+    </div>
 
     <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
         @csrf
