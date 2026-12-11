@@ -49,6 +49,7 @@ Route::middleware(['auth', isGuru::class])
         
         Route::get('/absensi/jadwal/{jadwal}', [AbsensiController::class, 'showByJadwal'])->name('absensi.showByJadwal');
         Route::post('/absensi/storeManual', [AbsensiController::class, 'storeManual'])->name('absensi.storeManual');
+        Route::post('/absensi/storeBulk', [AbsensiController::class, 'storeBulk'])->name('absensi.storeBulk');
         Route::post('/absensi/storeQr', [AbsensiController::class, 'storeQr'])->name('absensi.storeQr');
 Route::post('/absensi/check-in-harian', [AbsensiController::class, 'checkInHarian'])->name('absensi.checkInHarian');
         

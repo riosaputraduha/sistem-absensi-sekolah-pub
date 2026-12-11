@@ -15,6 +15,8 @@ use App\Support\SchoolCalendar;
 use App\Support\SchoolSchedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AbsensiController extends Controller
 {
@@ -171,66 +173,208 @@ class AbsensiController extends Controller
             ->with('success', 'Check-in berhasil dicatat dengan status "' . $status . '".');
     }
 
-    public function storeManual(Request $request)
+    /**
+     * Gerbang bersama semua jalur input absensi siswa (per siswa maupun bulk):
+     * kepemilikan jadwal, jadwal aktif, dan check-in harian guru.
+     *
+     * @return string|null Pesan error untuk pengguna, atau null bila input diizinkan.
+     */
+    private function alasanInputDitolak(Jadwal $jadwal, Carbon $now): ?string
     {
-        $request->validate([
-            'jadwal_id' => 'required|exists:jadwals,id',
-            'kelas_id' => 'required|exists:kelas,id',
-            'siswa_id' => 'required|exists:siswa,id',
-            'status' => 'required|in:Hadir,Sakit,Izin,Alfa',
-        ]);
-
-        $user = Auth::user();
-
-        $jadwal = Jadwal::findOrFail($request->jadwal_id);
-
-        if ((int) $jadwal->guru_id !== (int) $user->id) {
+        if ((int) $jadwal->guru_id !== (int) Auth::id()) {
             abort(403, 'Anda tidak memiliki akses ke jadwal ini.');
         }
 
-        $teacher = Teacher::where('user_id', $user->id)->firstOrFail();
+        $teacher = Teacher::where('user_id', Auth::id())->firstOrFail();
 
-        $now = Carbon::now('Asia/Jakarta');
-        $tanggal = $now->toDateString();
-
-        $modeDemo = Pengaturan::modeDemoAktif();
+        // Mode Demo Absensi membuka gerbang jadwal sekaligus gerbang check-in.
+        if (Pengaturan::modeDemoAktif()) {
+            return null;
+        }
 
         // Keputusan "jadwal aktif" dipusatkan ke SchoolSchedule (Milestone 2).
-        if (!$modeDemo && !SchoolSchedule::isActive($jadwal, $now)) {
-            return redirect()
-                ->route('guru.absensi.showByJadwal', $jadwal->id)
-                ->with('error', 'Absensi siswa hanya dapat dilakukan pada hari dan jam jadwal aktif.');
+        if (!SchoolSchedule::isActive($jadwal, $now)) {
+            return 'Absensi siswa hanya dapat dilakukan pada hari dan jam jadwal aktif.';
         }
 
         // Tahap 1B: gating berdasarkan check-in harian guru (teacher_id + tanggal,
         // status hadir/terlambat), bukan check-in per-jadwal.
         $dailyCheckIn = TeacherAttendance::where('teacher_id', $teacher->id)
-            ->whereDate('tanggal', $tanggal)
+            ->whereDate('tanggal', $now->toDateString())
             ->whereIn('status', ['hadir', 'terlambat'])
-            ->first();
+            ->exists();
 
-        if (!$modeDemo && !$dailyCheckIn) {
-            return redirect()
-                ->route('guru.absensi.showByJadwal', $jadwal->id)
-                ->with('error', 'Anda harus melakukan check-in harian dari dashboard guru terlebih dahulu.');
+        if (!$dailyCheckIn) {
+            return 'Anda harus melakukan check-in harian dari dashboard guru terlebih dahulu.';
         }
 
-        Absensi::updateOrCreate(
-            [
-                'kelas_id' => $request->kelas_id,
-                'siswa_id' => $request->siswa_id,
-                'tanggal' => $tanggal,
-            ],
-            [
-                'jam_masuk' => $now->format('H:i:s'),
-                'status' => $request->status,
-                'keterangan' => 'Diinput oleh guru melalui jadwal ' . $jadwal->mata_pelajaran,
-            ]
-        );
+        return null;
+    }
+
+    /**
+     * Tulis satu status untuk sekumpulan siswa pada tanggal berjalan.
+     * Dipakai oleh storeManual (satu siswa) dan storeBulk (banyak siswa sekaligus).
+     */
+    private function simpanStatusSiswa(int $kelasId, array $siswaIds, string $status, Jadwal $jadwal, Carbon $now): int
+    {
+        $tanggal = $now->toDateString();
+        $keterangan = 'Diinput oleh guru melalui jadwal ' . $jadwal->mata_pelajaran;
+
+        return DB::transaction(function () use ($kelasId, $siswaIds, $status, $tanggal, $keterangan, $now) {
+            foreach ($siswaIds as $siswaId) {
+                $absensi = Absensi::firstOrNew([
+                    'kelas_id' => $kelasId,
+                    'siswa_id' => $siswaId,
+                    'tanggal' => $tanggal,
+                ]);
+
+                // jam_masuk hanya ditulis ketika status benar-benar berubah. Menekan
+                // simpan ulang dengan status yang sama tidak boleh menghapus jam
+                // kedatangan yang sudah tercatat sebelumnya.
+                if ($absensi->status !== $status) {
+                    $absensi->jam_masuk = $now->format('H:i:s');
+                }
+
+                $absensi->status = $status;
+                $absensi->keterangan = $keterangan;
+                $absensi->save();
+            }
+
+            return count($siswaIds);
+        });
+    }
+
+    public function storeManual(Request $request)
+    {
+        $validated = $request->validate([
+            'jadwal_id' => ['required', 'exists:jadwals,id'],
+            'siswa_id' => ['required', 'exists:siswa,id'],
+            'status' => ['required', Rule::in(Absensi::STATUS)],
+        ]);
+
+        $jadwal = Jadwal::findOrFail($validated['jadwal_id']);
+        $now = Carbon::now('Asia/Jakarta');
+
+        if ($pesan = $this->alasanInputDitolak($jadwal, $now)) {
+            return redirect()
+                ->route('guru.absensi.showByJadwal', $jadwal->id)
+                ->with('error', $pesan);
+        }
+
+        // Kelas ditentukan jadwal, bukan input pengguna: inilah yang mencegah
+        // absensi ditulis ke kelas yang tidak diajar guru tersebut.
+        $kelasId = (int) $jadwal->kelas_id;
+
+        $anggotaKelas = Siswa::where('id', $validated['siswa_id'])
+            ->where('kelas_id', $kelasId)
+            ->exists();
+
+        if (!$anggotaKelas) {
+            return redirect()
+                ->route('guru.absensi.showByJadwal', $jadwal->id)
+                ->with('error', 'Siswa tersebut bukan anggota kelas pada jadwal ini.');
+        }
+
+        $this->simpanStatusSiswa($kelasId, [(int) $validated['siswa_id']], $validated['status'], $jadwal, $now);
 
         return redirect()
             ->route('guru.absensi.showByJadwal', $jadwal->id)
             ->with('success', 'Status absensi siswa berhasil diperbarui.');
+    }
+
+    /**
+     * Input status untuk banyak siswa sekaligus dalam satu permintaan.
+     *
+     * Guru memilih satu status, mencentang siswa, lalu menyimpan. Halaman tidak
+     * dimuat ulang ketika permintaan datang dari JavaScript (axios): controller
+     * membalas JSON berisi id siswa dan kelas badge-nya, sehingga baris yang
+     * berubah diperbarui di tempat dan posisi gulir tidak hilang.
+     */
+    public function storeBulk(Request $request)
+    {
+        $validated = $request->validate([
+            'jadwal_id' => ['required', 'exists:jadwals,id'],
+            'status' => ['required', Rule::in(Absensi::STATUS)],
+            'siswa_ids' => ['required', 'array', 'min:1'],
+            'siswa_ids.*' => ['integer', 'distinct', 'exists:siswa,id'],
+        ], [
+            'siswa_ids.required' => 'Pilih minimal satu siswa terlebih dahulu.',
+            'siswa_ids.min' => 'Pilih minimal satu siswa terlebih dahulu.',
+            'siswa_ids.*.exists' => 'Ada siswa yang tidak dikenal pada pilihan Anda.',
+        ]);
+
+        $jadwal = Jadwal::findOrFail($validated['jadwal_id']);
+        $now = Carbon::now('Asia/Jakarta');
+
+        if ($pesan = $this->alasanInputDitolak($jadwal, $now)) {
+            return $this->balasanBulkGagal($request, $jadwal, $pesan);
+        }
+
+        $kelasId = (int) $jadwal->kelas_id;
+        $diminta = array_map('intval', $validated['siswa_ids']);
+
+        // Hanya siswa yang benar-benar anggota kelas pada jadwal ini yang ditulis.
+        // Tanpa saringan ini, id siswa kelas lain bisa diselipkan lewat request.
+        $anggotaKelas = Siswa::where('kelas_id', $kelasId)
+            ->whereIn('id', $diminta)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (array_diff($diminta, $anggotaKelas) !== []) {
+            return $this->balasanBulkGagal(
+                $request,
+                $jadwal,
+                'Ada siswa yang bukan anggota kelas pada jadwal ini.'
+            );
+        }
+
+        $this->simpanStatusSiswa($kelasId, $anggotaKelas, $validated['status'], $jadwal, $now);
+
+        return $this->balasanBulkBerhasil(
+            $request,
+            $jadwal,
+            $validated['status'],
+            $anggotaKelas,
+            $now->toDateString()
+        );
+    }
+
+    private function balasanBulkGagal(Request $request, Jadwal $jadwal, string $pesan)
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $pesan], 422);
+        }
+
+        return redirect()
+            ->route('guru.absensi.showByJadwal', $jadwal->id)
+            ->with('error', $pesan);
+    }
+
+    private function balasanBulkBerhasil(
+        Request $request,
+        Jadwal $jadwal,
+        string $status,
+        array $siswaIds,
+        string $tanggal
+    ) {
+        $jumlah = count($siswaIds);
+        $pesan = $jumlah . ' siswa ditandai ' . $status . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $pesan,
+                'status' => $status,
+                'badge_class' => 'bg-' . (Absensi::WARNA[$status] ?? 'secondary'),
+                'siswa_ids' => array_values($siswaIds),
+                'tanggal' => $tanggal,
+                'jumlah' => $jumlah,
+            ]);
+        }
+
+        return redirect()
+            ->route('guru.absensi.showByJadwal', $jadwal->id)
+            ->with('success', $pesan);
     }
 
     public function storeQr(Request $request)

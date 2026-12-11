@@ -84,145 +84,294 @@
         </div>
     </div>
 
+    @php
+        $daftarStatus = \App\Models\Absensi::STATUS;
+        $warnaStatus = \App\Models\Absensi::WARNA;
+    @endphp
+
+    {{--
+        Satu form membungkus toolbar dan tabel: guru memilih satu status, mencentang
+        siswa yang sesuai, lalu menyimpan sekali untuk semua baris terpilih. Form
+        hanya dirender ketika input diizinkan; di luar itu tabel tampil tanpa kolom
+        centang dan tanpa tombol simpan.
+    --}}
     <div class="card border-0">
-        <div class="card-body p-4">
-            <h5 class="fw-bold mb-3">Daftar Siswa</h5>
+        @if ($canInputStudentAttendance)
+            <form id="formAbsensiBulk" action="{{ route('guru.absensi.storeBulk') }}" method="POST">
+                @csrf
+                <input type="hidden" name="jadwal_id" value="{{ $jadwal->id }}">
+        @endif
 
-            <div class="table-responsive">
-                <table class="table table-striped align-middle">
-                    <thead>
-                        <tr>
-                            <th>No.</th>
-                            <th>Nama Siswa</th>
-                            <th>Jenis Kelamin</th>
-                            <th>Kehadiran</th>
-                            <th>Aksi</th>
-                        </tr>
-                    </thead>
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <h5 class="fw-bold mb-0">Daftar Siswa</h5>
 
-                    <tbody>
-                        @forelse ($siswa as $item)
-                            @php
-                                $attendance = $studentAttendances->get($item->id);
-                                $status = $attendance->status ?? null;
-                            @endphp
+                    @if ($canInputStudentAttendance)
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="text-muted small">Tandai sebagai</span>
 
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Pilih status kehadiran">
+                                @foreach ($daftarStatus as $opsi)
+                                    <input type="radio" class="btn-check" name="status" id="status-{{ $opsi }}"
+                                        value="{{ $opsi }}" autocomplete="off" @checked($opsi === 'Hadir')>
+                                    <label class="btn btn-outline-{{ $warnaStatus[$opsi] }}" for="status-{{ $opsi }}">
+                                        {{ $opsi }}
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </div>
+
+                <div id="pesanBulk" class="alert d-none" role="status" aria-live="polite"></div>
+
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle">
+                        <thead>
                             <tr>
-                                <td>{{ $loop->iteration }}</td>
+                                <th>No.</th>
 
-                                <td>
-                                    <strong>{{ $item->nis }}</strong>
-                                    <br>
-                                    {{ $item->nama }}
-                                </td>
+                                @if ($canInputStudentAttendance)
+                                    <th class="text-center" style="width: 44px;">
+                                        <input type="checkbox" class="form-check-input mt-0" id="pilihSemuaSiswa"
+                                            aria-label="Pilih semua siswa">
+                                    </th>
+                                @endif
 
-                                <td>{{ $item->jenis_kelamin }}</td>
+                                <th>Nama Siswa</th>
+                                <th>Jenis Kelamin</th>
+                                <th>Kehadiran</th>
+                            </tr>
+                        </thead>
 
-                                <td>
-                                    @if (!$status)
-                                        <span class="badge bg-secondary">Belum Diinput</span>
-                                    @elseif ($status === 'Hadir')
-                                        <span class="badge bg-success">Hadir</span>
-                                    @elseif ($status === 'Izin')
-                                        <span class="badge bg-warning">Izin</span>
-                                    @elseif ($status === 'Sakit')
-                                        <span class="badge bg-info">Sakit</span>
-                                    @elseif ($status === 'Alfa')
-                                        <span class="badge bg-danger">Alfa</span>
-                                    @else
-                                        <span class="badge bg-secondary">{{ $status }}</span>
-                                    @endif
-                                </td>
+                        <tbody>
+                            @forelse ($siswa as $item)
+                                @php
+                                    $attendance = $studentAttendances->get($item->id);
+                                    $status = $attendance->status ?? null;
+                                @endphp
 
-                                <td>
+                                <tr data-siswa-id="{{ $item->id }}">
+                                    <td>{{ $loop->iteration }}</td>
+
                                     @if ($canInputStudentAttendance)
-                                        <div class="dropdown">
-                                            <button class="btn btn-light border dropdown-toggle" type="button"
-                                                data-bs-toggle="dropdown">
-                                                {{ $status ? 'Ubah Status' : 'Pilih Kehadiran' }}
-                                            </button>
-
-                                            <ul class="dropdown-menu">
-                                                <li>
-                                                    <form action="{{ route('guru.absensi.storeManual') }}" method="POST">
-                                                        @csrf
-                                                        <input type="hidden" name="jadwal_id" value="{{ $jadwal->id }}">
-                                                        <input type="hidden" name="kelas_id" value="{{ $kelas->id }}">
-                                                        <input type="hidden" name="siswa_id" value="{{ $item->id }}">
-                                                        <input type="hidden" name="status" value="Hadir">
-
-                                                        <button class="dropdown-item" type="submit">
-                                                            Hadir
-                                                        </button>
-                                                    </form>
-                                                </li>
-
-                                                <li>
-                                                    <form action="{{ route('guru.absensi.storeManual') }}" method="POST">
-                                                        @csrf
-                                                        <input type="hidden" name="jadwal_id" value="{{ $jadwal->id }}">
-                                                        <input type="hidden" name="kelas_id" value="{{ $kelas->id }}">
-                                                        <input type="hidden" name="siswa_id" value="{{ $item->id }}">
-                                                        <input type="hidden" name="status" value="Sakit">
-
-                                                        <button class="dropdown-item" type="submit">
-                                                            Sakit
-                                                        </button>
-                                                    </form>
-                                                </li>
-
-                                                <li>
-                                                    <form action="{{ route('guru.absensi.storeManual') }}" method="POST">
-                                                        @csrf
-                                                        <input type="hidden" name="jadwal_id" value="{{ $jadwal->id }}">
-                                                        <input type="hidden" name="kelas_id" value="{{ $kelas->id }}">
-                                                        <input type="hidden" name="siswa_id" value="{{ $item->id }}">
-                                                        <input type="hidden" name="status" value="Izin">
-
-                                                        <button class="dropdown-item" type="submit">
-                                                            Izin
-                                                        </button>
-                                                    </form>
-                                                </li>
-
-                                                <li>
-                                                    <form action="{{ route('guru.absensi.storeManual') }}" method="POST">
-                                                        @csrf
-                                                        <input type="hidden" name="jadwal_id" value="{{ $jadwal->id }}">
-                                                        <input type="hidden" name="kelas_id" value="{{ $kelas->id }}">
-                                                        <input type="hidden" name="siswa_id" value="{{ $item->id }}">
-                                                        <input type="hidden" name="status" value="Alfa">
-
-                                                        <button class="dropdown-item" type="submit">
-                                                            Alfa
-                                                        </button>
-                                                    </form>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                    @else
-                                        <button class="btn btn-light border" disabled>
-                                            Belum Tersedia
-                                        </button>
+                                        <td class="text-center">
+                                            <input type="checkbox" class="form-check-input mt-0" name="siswa_ids[]"
+                                                value="{{ $item->id }}" aria-label="Pilih {{ $item->nama }}">
+                                        </td>
                                     @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="text-center py-4">
-                                    Belum ada data siswa pada kelas ini.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+
+                                    <td>
+                                        <strong>{{ $item->nis }}</strong>
+                                        <br>
+                                        {{ $item->nama }}
+                                    </td>
+
+                                    <td>{{ $item->jenis_kelamin }}</td>
+
+                                    <td>
+                                        <span class="badge {{ $status ? 'bg-' . ($warnaStatus[$status] ?? 'secondary') : 'bg-secondary' }}"
+                                            data-status-badge>{{ $status ?? 'Belum Diinput' }}</span>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ $canInputStudentAttendance ? 5 : 4 }}" class="text-center py-4">
+                                        Belum ada data siswa pada kelas ini.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (!$canInputStudentAttendance)
+                    <div class="alert alert-secondary mt-3 mb-0">
+                        Input absensi siswa hanya dapat dilakukan setelah guru melakukan check-in harian dan jadwal sedang aktif.
+                    </div>
+                @endif
             </div>
 
-            @if (!$canInputStudentAttendance)
-                <div class="alert alert-secondary mt-3 mb-0">
-                    Input absensi siswa hanya dapat dilakukan setelah guru melakukan check-in harian dan jadwal sedang aktif.
+            @if ($canInputStudentAttendance)
+                {{-- Tombol simpan menempel di bawah layar supaya tetap terjangkau
+                     saat siswa yang dicentang berada di baris paling bawah. --}}
+                <div class="card-footer bg-white border-top position-sticky bottom-0 py-3" style="z-index: 3;">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <p class="text-muted small mb-0">
+                            <span id="jumlahTerpilih" class="fw-bold">0</span> siswa dipilih
+                        </p>
+
+                        <div class="d-flex gap-2">
+                            <button type="button" id="tombolResetPilihan" class="btn btn-light border">
+                                Bersihkan
+                            </button>
+
+                            <button type="submit" id="tombolSimpanBulk" class="btn btn-primary" disabled>
+                                Simpan status
+                            </button>
+                        </div>
+                    </div>
                 </div>
             @endif
-        </div>
+
+        @if ($canInputStudentAttendance)
+            </form>
+        @endif
     </div>
+
+    @if ($canInputStudentAttendance)
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const form = document.getElementById('formAbsensiBulk');
+
+                if (!form) {
+                    return;
+                }
+
+                const kotakSiswa = Array.from(form.querySelectorAll('input[name="siswa_ids[]"]'));
+                const pilihSemua = document.getElementById('pilihSemuaSiswa');
+                const labelJumlah = document.getElementById('jumlahTerpilih');
+                const tombolSimpan = document.getElementById('tombolSimpanBulk');
+                const tombolBersihkan = document.getElementById('tombolResetPilihan');
+                const kotakPesan = document.getElementById('pesanBulk');
+
+                function jumlahTercentang() {
+                    return kotakSiswa.filter(function (kotak) {
+                        return kotak.checked;
+                    }).length;
+                }
+
+                function statusTerpilih() {
+                    const radio = form.querySelector('input[name="status"]:checked');
+
+                    return radio ? radio.value : 'Hadir';
+                }
+
+                function segarkan() {
+                    const terpilih = jumlahTercentang();
+
+                    labelJumlah.textContent = terpilih;
+                    tombolSimpan.disabled = terpilih === 0;
+
+                    if (pilihSemua) {
+                        pilihSemua.checked = kotakSiswa.length > 0 && terpilih === kotakSiswa.length;
+                        pilihSemua.indeterminate = terpilih > 0 && terpilih < kotakSiswa.length;
+                    }
+                }
+
+                function tampilkanPesan(teks, jenis) {
+                    kotakPesan.textContent = teks;
+                    kotakPesan.className = 'alert alert-' + jenis;
+                }
+
+                function sembunyikanPesan() {
+                    kotakPesan.className = 'alert d-none';
+                    kotakPesan.textContent = '';
+                }
+
+                function bersihkanPilihan() {
+                    kotakSiswa.forEach(function (kotak) {
+                        kotak.checked = false;
+                    });
+
+                    segarkan();
+                }
+
+                function perbaruiBadge(data) {
+                    data.siswa_ids.forEach(function (id) {
+                        const baris = form.querySelector('tr[data-siswa-id="' + id + '"]');
+
+                        if (!baris) {
+                            return;
+                        }
+
+                        const badge = baris.querySelector('[data-status-badge]');
+
+                        if (badge) {
+                            badge.textContent = data.status;
+                            badge.className = 'badge ' + data.badge_class;
+                        }
+                    });
+                }
+
+                kotakSiswa.forEach(function (kotak) {
+                    kotak.addEventListener('change', function () {
+                        segarkan();
+                        sembunyikanPesan();
+                    });
+                });
+
+                if (pilihSemua) {
+                    pilihSemua.addEventListener('change', function () {
+                        kotakSiswa.forEach(function (kotak) {
+                            kotak.checked = pilihSemua.checked;
+                        });
+
+                        segarkan();
+                    });
+                }
+
+                if (tombolBersihkan) {
+                    tombolBersihkan.addEventListener('click', function () {
+                        bersihkanPilihan();
+                        sembunyikanPesan();
+                    });
+                }
+
+                form.querySelectorAll('input[name="status"]').forEach(function (radio) {
+                    radio.addEventListener('change', sembunyikanPesan);
+                });
+
+                form.addEventListener('submit', function (event) {
+                    const status = statusTerpilih();
+                    const terpilih = jumlahTercentang();
+
+                    if (terpilih === 0) {
+                        event.preventDefault();
+
+                        return;
+                    }
+
+                    // Status selain Hadir menandai ketidakhadiran, jadi minta
+                    // konfirmasi sekali lagi sebelum tersimpan untuk semua siswa.
+                    if (status !== 'Hadir' && !window.confirm('Tandai ' + terpilih + ' siswa sebagai ' + status + '?')) {
+                        event.preventDefault();
+
+                        return;
+                    }
+
+                    // Tanpa axios (mis. aset gagal dimuat) form tetap dikirim biasa.
+                    if (!window.axios) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    tombolSimpan.disabled = true;
+
+                    window.axios.post(form.action, new FormData(form))
+                        .then(function (respons) {
+                            perbaruiBadge(respons.data);
+                            tampilkanPesan(respons.data.message, 'success');
+                            bersihkanPilihan();
+                        })
+                        .catch(function (galat) {
+                            const data = galat.response ? galat.response.data : null;
+
+                            if (data && data.message) {
+                                tampilkanPesan(data.message, 'danger');
+                            } else if (galat.response && galat.response.status === 419) {
+                                tampilkanPesan('Sesi Anda berakhir. Muat ulang halaman lalu coba lagi.', 'danger');
+                            } else {
+                                tampilkanPesan('Gagal menyimpan. Periksa koneksi lalu coba lagi.', 'danger');
+                            }
+                        })
+                        .finally(function () {
+                            segarkan();
+                        });
+                });
+
+                segarkan();
+            });
+        </script>
+    @endif
 @endsection
